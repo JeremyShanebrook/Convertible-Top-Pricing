@@ -1759,7 +1759,7 @@ function renderSettings() {
      when an old version.json has no desktop_download field.)
    Every check fails silently when offline; the bundled catalog always
    works with no connection. */
-var APP_VERSION = "1.0.2";
+var APP_VERSION = "1.0.3";
 var UPDATE_VERSION_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/version.json";
 var UPDATE_PRICES_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/price-updates.json";
 var UPDATE_REPO_BASE = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/";
@@ -1773,6 +1773,49 @@ function updateFileName(info) {
 }
 function updateFileUrl(info) {
   return UPDATE_REPO_BASE + updateFileName(info);
+}
+/* Downloading the update used to be a plain cross-origin link with a
+   download attribute. Browsers ignore download on cross-origin links,
+   so the click just opened the raw GitHub text page. Fetch the file
+   instead and trigger the download from a same-origin object URL, so
+   the browser saves it as a file. No timeout here: a 5.7 MB file on a
+   slow connection takes longer than the 6s update-check timeout. */
+var UPDATE_FILE_PAGE = "https://github.com/JeremyShanebrook/Convertible-Top-Pricing/blob/main/";
+var updateDownloadRunning = false;
+function downloadUpdateFile(info, btn) {
+  if (updateDownloadRunning) return;
+  updateDownloadRunning = true;
+  var name = updateFileName(info);
+  var original = btn ? btn.textContent : "";
+  if (btn) btn.textContent = "Downloading\u2026";
+  fetch(updateFileUrl(info), { cache: "no-store" }).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.blob();
+  }).then(function (blob) {
+    var objUrl = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = objUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(objUrl); }, 5000);
+    updateDownloadRunning = false;
+    if (btn) btn.textContent = original || "Download update";
+  }, function () {
+    updateDownloadRunning = false;
+    if (btn) btn.textContent = original || "Download update";
+    showDownloadError(name);
+  });
+}
+function showDownloadError(name) {
+  var el = document.getElementById("update-banner");
+  if (!el || document.getElementById("update-dl-error")) return;
+  var p = document.createElement("p");
+  p.className = "ub-note";
+  p.id = "update-dl-error";
+  p.innerHTML = "Couldn\u2019t download the update automatically. Get the file here instead: <a href=\"" + UPDATE_FILE_PAGE + esc(name) + "\">" + esc(name) + "</a>";
+  el.appendChild(p);
 }
 var UPDATE_TIMEOUT_MS = 6000;
 var PRICE_VERSION_KEY = "ctp-applied-price-version";
@@ -1903,12 +1946,17 @@ function showUpdatePrompt(info, force) {
   if (!force && dismissedUpdateVersion === remote) return;
   var h = '<p class="ub-title">Update available — version ' + esc(remote) + "</p>";
   if (info.release_notes) h += '<p class="ub-notes">' + esc(info.release_notes) + "</p>";
-  h += '<div class="ub-actions"><a class="ub-dl" href="' + updateFileUrl(info) + '" download="' + esc(updateFileName(info)) + '">Download update</a>' +
+  h += '<div class="ub-actions"><a class="ub-dl" href="#" id="update-download">Download update</a>' +
     '<button class="btn ghost" id="update-dismiss" type="button">Not now</button></div>' +
     '<p class="ub-note">The update downloads as a new app file. Save it over this file (same name), then reopen the app — your saved labor rate is kept. If you installed the app on Windows, running Update.bat instead swaps the file for you.</p>';
   showUpdateBanner(h, "app");
   var d = document.getElementById("update-dismiss");
   if (d) d.addEventListener("click", function () { dismissedUpdateVersion = remote; });
+  var dl = document.getElementById("update-download");
+  if (dl) dl.addEventListener("click", function (ev) {
+    ev.preventDefault();
+    downloadUpdateFile(info, dl);
+  });
 }
 function showPriceNotice(applied) {
   var lines = applied.map(function (a) {
