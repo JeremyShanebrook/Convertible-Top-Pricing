@@ -7,7 +7,7 @@ side owns app updates through GitHub.
 
 - Package: `com.jeremyshanebrook.convertibletoppricing`
 - App label: Convertible Top Pricing
-- Version: 1.0.3 (versionCode 4)
+- Version: 1.0.4 (versionCode 5)
 - Catalog: 19,450 rows (Robbins 10,648 / GAHH 1,886 / EZON 6,916), MSRP +
   labor (hours × Settings rate), bundled in the page — works fully offline.
   One card per supplier per vehicle; cascading dropdowns (part type / top
@@ -30,7 +30,7 @@ Use the installed Gradle binary, not `./gradlew`. Output:
 release filename — a new filename per rebuild, including the versionCode:
 
 ```
-ConvertibleTopPricing-v1.0.3-code4.apk
+ConvertibleTopPricing-v1.0.4-code5.apk
 ```
 
 Reusing a filename makes Android stop recognizing the download as
@@ -54,10 +54,10 @@ key: future versions would no longer install over this one.
 
 ```json
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "app_changed": true,
   "desktop_download": "ConvertibleTopPricing-Desktop.html",
-  "android_apk": "https://github.com/JeremyShanebrook/Convertible-Top-Pricing/releases/download/v1.0.3/ConvertibleTopPricing-v1.0.3-code4.apk",
+  "android_apk": "https://github.com/JeremyShanebrook/Convertible-Top-Pricing/releases/download/v1.0.4/ConvertibleTopPricing-v1.0.4-code5.apk",
   "release_notes": "..."
 }
 ```
@@ -80,6 +80,15 @@ key: future versions would no longer install over this one.
   `checkForUpdates`).
 - Settings has a "Check for updates" button that runs the same check on
   demand (page JS → native handoff for app updates).
+
+## "Call supplier" buttons (1.0.4)
+
+The page's supplier cards / Suppliers tab link `tel:` numbers (Robbins
+main 1-805-604-3200, Robbins expert line 1-877-404-3200, GAHH
+1-800-722-2292, EZON 1-800-345-2886). A plain `tel:` link does nothing in
+a bare WebView, so `MainActivity.shouldOverrideUrlLoading` intercepts
+`tel:` URLs and fires an `ACTION_DIAL` intent — opens the dialer with
+the number filled in, never auto-dials, no `CALL_PHONE` permission.
 
 ## Releasing a new version
 

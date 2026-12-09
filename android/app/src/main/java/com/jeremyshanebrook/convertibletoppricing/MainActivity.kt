@@ -83,7 +83,13 @@ class MainActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    return if (uri.scheme == "http" || uri.scheme == "https") {
+                    return if (uri.scheme == "tel") {
+                        // "Call supplier" buttons: open the dialer with the
+                        // number filled in. ACTION_DIAL never auto-dials and
+                        // needs no CALL_PHONE permission.
+                        try { startActivity(Intent(Intent.ACTION_DIAL, uri)) } catch (_: Exception) {}
+                        true
+                    } else if (uri.scheme == "http" || uri.scheme == "https") {
                         try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (_: Exception) {}
                         true
                     } else {
