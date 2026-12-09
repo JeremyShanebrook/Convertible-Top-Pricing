@@ -110,6 +110,13 @@ button.btn.ghost{color:var(--dim)}
   background:transparent;color:var(--accent);border-radius:var(--radius);
   padding:8px 12px;font-weight:700;font-size:14px;cursor:pointer}
 @media(prefers-color-scheme:dark){.card .open{color:var(--text)}}
+.callbtn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;border:1px solid var(--accent);background:transparent;color:var(--accent);border-radius:var(--radius);padding:8px 10px;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+@media(prefers-color-scheme:dark){.callbtn{color:var(--text)}}
+.callrow{display:flex;gap:8px;margin-top:10px}
+.callrow .callbtn{flex:1;min-width:0}
+.cardbtns{display:flex;gap:8px;margin-top:10px}
+.cardbtns .open{margin-top:0;flex:1;width:auto;min-width:0}
+.cardbtns .callbtn{flex:1;min-width:0}
 .pager{display:flex;align-items:center;gap:12px;margin-top:16px}
 .pager button{flex:1}
 .pager .pg{font-size:14px;color:var(--dim)}
@@ -212,7 +219,7 @@ window.CTP = {"dicts":{"make":["Audi","Alfa Romeo","Porsche","Karmann","Volkswag
 <script>
 "use strict";
 /* ============================================================
-   Convertible Top Pricing — iPhone browser version 1.0.2.
+   Convertible Top Pricing — iPhone browser version 1.0.4.
    Same bundled catalog and rules as the phone app: 19,450
    MSRP-only options from Robbins, GAHH, and EZON (Electron
    excluded), Robbins 2026 price-book materials and labor
@@ -234,6 +241,11 @@ var SUPPLIERS = ["Robbins", "GAHH", "EZON"];
 var SUPPLIER_META = [
   {
     "supplier": "Robbins",
+    "phone": "tel:+18056043200",
+    "phoneDisplay": "1-805-604-3200",
+    "phoneAlt": "tel:+18774043200",
+    "phoneAltDisplay": "1-877-404-3200",
+    "phoneAltLabel": "Expert line",
     "rowCount": 10648,
     "makesCount": 55,
     "vehiclesCount": 723,
@@ -246,6 +258,8 @@ var SUPPLIER_META = [
   },
   {
     "supplier": "GAHH",
+    "phone": "tel:+18007222292",
+    "phoneDisplay": "1-800-722-2292",
     "rowCount": 1886,
     "makesCount": 33,
     "vehiclesCount": 177,
@@ -258,6 +272,8 @@ var SUPPLIER_META = [
   },
   {
     "supplier": "EZON",
+    "phone": "tel:+18003452886",
+    "phoneDisplay": "1-800-345-2886",
     "rowCount": 6916,
     "makesCount": 59,
     "vehiclesCount": 708,
@@ -270,7 +286,7 @@ var SUPPLIER_META = [
   }
 ];
 
-var APP_VERSION = "1.0.2";
+var APP_VERSION = "1.0.4";
 var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 var money0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -1151,6 +1167,30 @@ function renderLookup() {
   updateResults();
 }
 
+/* ---------- call supplier (plain tel: links, numbers live in SUPPLIER_META) ---------- */
+function supplierMeta(name) {
+  for (var i = 0; i < SUPPLIER_META.length; i++) {
+    if (SUPPLIER_META[i].supplier === name) return SUPPLIER_META[i];
+  }
+  return null;
+}
+function callLinkHtml(supplier, useAlt, stopProp) {
+  var m = supplierMeta(supplier);
+  if (!m || !m.phone) return "";
+  var tel = useAlt ? m.phoneAlt : m.phone;
+  var disp = useAlt ? m.phoneAltDisplay : m.phoneDisplay;
+  if (!tel || !disp) return "";
+  var label = useAlt ? ("Call " + supplier + " \u00b7 " + m.phoneAltLabel + " \u00b7 " + disp)
+                     : ("Call " + supplier + " \u00b7 " + disp);
+  return '<a class="callbtn" href="' + tel + '"' +
+    (stopProp ? ' onclick="event.stopPropagation()"' : "") + ">" + esc(label) + "</a>";
+}
+function callButtonsHtml(supplier, includeAlt) {
+  var h = '<div class="callrow">' + callLinkHtml(supplier, false, false);
+  if (includeAlt) h += callLinkHtml(supplier, true, false);
+  return h + "</div>";
+}
+
 function groupCardHtml(g) {
   var priceVaries = g.minPriceCents != null && g.maxPriceCents != null && g.maxPriceCents !== g.minPriceCents;
   var h = '<article class="card" data-open="' + esc(g.groupKey) + '"><div class="row"><div style="min-width:0">';
@@ -1166,8 +1206,9 @@ function groupCardHtml(g) {
     h += '<p style="margin:0;font-size:14px;color:var(--dim)">Not listed</p>';
   }
   h += "</div></div>";
-  h += '<button class="open" data-open="' + esc(g.groupKey) + '" aria-label="View ' + esc(g.supplier) +
-    " options for " + esc(g.make) + " " + esc(g.model) + '">View options →</button>';
+  h += '<div class="cardbtns"><button class="open" data-open="' + esc(g.groupKey) + '" aria-label="View ' + esc(g.supplier) +
+    " options for " + esc(g.make) + " " + esc(g.model) + '">View options →</button>' +
+    callLinkHtml(g.supplier, false, true) + "</div>";
   h += "</article>";
   return h;
 }
@@ -1676,6 +1717,7 @@ function renderDetail() {
     }
     h += "</p></div>";
   }
+  h += callButtonsHtml(g.supplier, true);
 
   if (g.bookNotes.length > 0) {
     h += '<div class="section"><h3>From the Robbins 2026 catalog — matched to this top</h3>';
@@ -1751,7 +1793,8 @@ function renderSuppliers() {
       '<p class="note">' + esc(s.note) + "</p>" +
       (s.priceAsOfSummary ? '<p class="fine mono">Prices: ' + esc(s.priceAsOfSummary) + "</p>" : "") +
       '<p class="fine mono">Last checked ' + fmtDate(s.lastCheckedISO) + " · Prices updated " + fmtDate(s.lastPriceUpdateISO) +
-      (s.lastRefreshOutcome ? " · Last check: " + esc(s.lastRefreshOutcome) : "") + "</p></article>";
+      (s.lastRefreshOutcome ? " · Last check: " + esc(s.lastRefreshOutcome) : "") + "</p>" +
+      callButtonsHtml(s.supplier, true) + "</article>";
   });
   h += "</div></section>";
   appEl.innerHTML = h;
