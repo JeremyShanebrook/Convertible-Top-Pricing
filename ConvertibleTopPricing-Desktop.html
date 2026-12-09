@@ -344,7 +344,8 @@ var MODEL_KEY_DISPLAY = {
   xk: "XK", lebaron: "LeBaron", lesabre: "LeSabre", belair: "Bel-Air",
   granturismo: "GranTurismo", ptcruiser: "PT Cruiser",
   coupedeville: "Coupe De Ville", biturbo: "Biturbo", thing: "Thing",
-  rx7: "RX-7", chevyii: "Chevy II", maseratitc: "Maserati TC"
+  rx7: "RX-7", chevyii: "Chevy II", maseratitc: "Maserati TC",
+  gto: "GTO", gtx: "GTX", grandsport: "Gran Sport"
 };
 var SCOPED_MODEL_KEY_DISPLAY = {
   "MG|mgb": "MG-B", "MG|mgf": "MG-F", "MG|mgtf": "MG-TF",
@@ -371,6 +372,14 @@ function polishModelName(make, name) {
   var ROMAN_BY_DIGIT = ["I", "II", "III", "IV", "V", "VI"];
   out = out.replace(/\bmk[-\s]?([1-6])\b/gi,
     function (_m, d) { return "Mk " + ROMAN_BY_DIGIT[Number(d) - 1]; });
+  /* "Mk.iv" is "Mk IV" with a dot: normalize the dot to a space so it
+     files under the same option as "Mk IV" (and "Mk II"). */
+  out = out.replace(/\bmk\.\s*(i{1,3}|iv|vi{0,3}|v)\b/gi,
+    function (_m, roman) { return "Mk " + roman.toUpperCase(); });
+  /* A trailing roman numeral is always uppercase: Golf Vi → Golf VI,
+     Golf Iii → Golf III (the Mk rules above already cover Mk II). */
+  out = out.replace(/\b(i{1,3}|iv|vi{0,3}|v)\b$/i,
+    function (m) { return m.toUpperCase(); });
   return out;
 }
 function canonicalPair(rawMake, rawModel, yearStart) {
@@ -496,7 +505,122 @@ function canonicalPair(rawMake, rawModel, yearStart) {
   }
   return { make: make, model: polishModelName(make, first) };
 }
-ROWS.forEach(function (row) { row.canon = canonicalPair(row.make, row.model, row.yearStart); });
+
+/* ---------- model split (v1.0.5): one option per model in a combined
+   model string ----------
+   A combined string does NOT split into separate tops — the models
+   share the same top. Each row keeps its single canon (first model,
+   backward-compatible) and gains canon.models: every model named in
+   its raw string, each run through the full canonicalPair (so the
+   aliases collapse: MX-5 → Miata, 320i → 3 Series, 500SL → 300SL,
+   911/Carrera → 911). No row is duplicated and no catalog data
+   changes: the split lives in the option layer only. */
+function splitModelSegments(rawModel) {
+  var raw = String(rawModel).trim().replace(/\s+/g, " ");
+  var noCommon = raw.replace(/^common components\s*-\s*/i, "");
+  /* Parentheticals are fitment notes, not models — (Has Bow Sleeve),
+     (Scissor Frame), (ASC), (R129), (BS-129) — strip them before
+     splitting, or they become junk options. "F/85" is one short code,
+     not two models: keep it whole, then file it under F85. */
+  var noParen = noCommon.replace(/\([^)]*\)/g, " ")
+    .replace(/\bF\/85\b/gi, "F85").replace(/\s+/g, " ").trim();
+  var parts = noParen.split(/\s*[,/]\s*|\s+&\s+|\s+and\s+|\s+-\s*/);
+  return parts.map(function (p) {
+    var s = p.trim();
+    if (/^olds\s+f85$/i.test(s)) return "F85"; /* Olds F/85 is the F85 */
+    return s;
+  }).filter(function (p) { return p.length > 0; });
+}
+/* Trims and body-style fragments are never options: SS, Z28, Cabriolet
+   (and its short form Cabrio), 600ES, bare Coupe/Roadster/4DR. */
+var MODEL_STOP_EXACT = {
+  "ss": 1, "z28": 1, "600es": 1, "cabriolet": 1, "cabrio": 1,
+  "coupe": 1, "roadster": 1, "4dr": 1, "2dr": 1,
+  "headliner": 1, "unfinished front": 1, "hess": 1, "eisenhardt": 1
+};
+/* Coachbuilder/conversion fragments, part descriptions, materials and
+   color-code fragments — matched against the canonical name. */
+var MODEL_STOP_CONTAINS = [
+  "kar kraft", "car craft", "conversion", "a.k.a.",
+  "hess", "eisenhardt", "headliner", "unfinished front",
+  "canvas", "convertible top", "window section", "plastic window",
+  "clear plastic", "black bezel", "window welt", "bezel",
+  "horseshoe", "strap", "bow seam", "wireon", "center deck",
+  "traditional seams", "no rollup windows", "latches on the side",
+  "seam to seam", "side tension cables", "drip guard",
+  "glass window", "zipper", "stayfast", "twillfast", "german classic",
+  "sunfast", "reuse factory glass", "reuse oem", "4 bow",
+  "5 passenger", "trunk back", "wrap around curtain", "scissor frame",
+  "early models", "late models", "cars & concepts", "oe:", "ooe:",
+  "lori", "discontinued color", "bright white", "one piece", "note",
+  "required for", "originally came with", "black/b", "white/b"
+];
+/* Bare numbers that ARE standalone model names in this catalog
+   (Oldsmobile 98, Datsun 2000, Porsche 911, …). Any other bare number
+   from a split — 62 from "Series 61, 62", 9/89 from "Series 1,9,89",
+   7608 from a part number — is a fragment, not a model. */
+var MODEL_NUMBER_KEEP = {
+  "88": 1, "98": 1, "120": 1, "124": 1, "200": 1, "204": 1, "205": 1, "214": 1,
+  "230": 1, "280": 1, "300": 1, "304": 1, "306": 1, "316": 1, "330": 1,
+  "360": 1, "365": 1, "400": 1, "440": 1, "442": 1, "504": 1, "600": 1,
+  "800": 1, "850": 1, "900": 1, "911": 1, "944": 1, "968": 1, "981": 1,
+  "993": 1, "996": 1, "1100": 1, "1200": 1, "1500": 1, "1600": 1,
+  "1725": 1, "1750": 1, "2000": 1, "2600": 1, "3000": 1
+};
+var MODEL_COLOR_WORDS = /^(black|white|beige|tan|brown|blue|red|gr[ae]y|green|bordeaux|neutral|stone|cream|ivory|navy|maroon|burgundy|yellow|orange|pink|purple|silver|gold|charcoal|taupe|sand|olive|graphite|titan|pebble|kalahari|cherry|marine|metropol|orion|nutria|ferrari|jive|ink|alpaca|java|camel|saddle|parchment|bisque|buckskin|bone)$/i;
+function dropModelName(name) {
+  var n = String(name).replace(/\s+/g, " ").trim().toLowerCase();
+  if (!n) return true;
+  if (n.length === 1) return true;
+  if (MODEL_STOP_EXACT[n]) return true;
+  if (/^\d+$/.test(n) && !MODEL_NUMBER_KEEP[n]) return true;
+  for (var i = 0; i < MODEL_STOP_CONTAINS.length; i++)
+    if (n.indexOf(MODEL_STOP_CONTAINS[i]) !== -1) return true;
+  if (/^\*/.test(n)) return true;
+  if (/\b\d{4}[a-z]+\d*\b/.test(n)) return true; /* part code: 1612FP, 1680A5, 2821RP, 1421HM */
+  if (/^\d+\s+[a-z]+-[a-z]+/.test(n)) return true; /* color code: 101 Black-Black */
+  if (MODEL_COLOR_WORDS.test(n)) return true; /* bare color word: Tan, Beige, Black */
+  return false;
+}
+/* Segment-level polish, applied to split-out models only (never to the
+   row's first model, so canon.model stays exactly as before): a
+   trailing "*" is a footnote marker, and a lowercase fragment is
+   title-cased (sunliner → Sunliner). */
+function segmentPolish(name) {
+  var out = String(name).replace(/\s+/g, " ").trim();
+  out = out.replace(/\*+\s*$/, "").trim();
+  out = out.replace(/\bsunliner\b/i, "Sunliner");
+  return out;
+}
+function canonicalModelList(rawMake, rawModel, yearStart, first) {
+  var seen = {};
+  var list = [];
+  splitModelSegments(rawModel).forEach(function (seg) {
+    var segCanon = canonicalPair(rawMake, seg, yearStart);
+    var name = segmentPolish(segCanon.model);
+    /* MG files its roadsters under a bare letter in the source ("B",
+       "A Roadster") — the letter alone is not an option, but the car
+       is the MGB / MGA, so the split files it there. */
+    if (segCanon.make === "MG") {
+      if (name === "A") name = "MGA";
+      else if (name === "B") name = "MG-B";
+      else if (name === "C") name = "MGC";
+    }
+    if (dropModelName(name)) return;
+    if (seen[name]) return;
+    seen[name] = true;
+    list.push(name);
+  });
+  /* A row whose every segment is junk still keeps its first model
+     (unless that is junk too — a Cabriolet-only row has no model
+     option, and is reached with no model picked). */
+  if (list.length === 0 && !dropModelName(first.model)) list.push(first.model);
+  return list;
+}
+ROWS.forEach(function (row) {
+  row.canon = canonicalPair(row.make, row.model, row.yearStart);
+  row.canon.models = canonicalModelList(row.make, row.model, row.yearStart, row.canon);
+});
 
 /* ---------- colors, two-part tops, grouping ---------- */
 var COLOR_WORDS = /black|blue|tan|brown|red|white|gr[ae]y|green|beige|cream|saddle|parchment|bordeaux|camel|stone|bisque|buckskin|burgundy|maroon|navy|charcoal|ivory|bone|taupe|alpaca|java|ink|graphite|titan|pebble|kalahari|cherry|sand|olive|yellow|orange|pink|purple|silver|gold|jive|marine|metropol|orion|nutria|ferrari/i;
@@ -808,14 +932,18 @@ function toCascadeRow(r) {
   o.otherPartValue = partType === "other" ? otherPartValueFor(r) : null;
   return o;
 }
-function buildGroups(rowsIn, query) {
+function buildGroups(rowsIn, query, selectedModel) {
   /* REMOVE every listing with no material listed — at query time, so
      stored rows, monthly price updates, and labor data are untouched
      and the removal applies catalog-wide, for every vehicle. */
   var usable = rowsIn.filter(hasMaterial);
   var byVehicle = new Map();
   usable.forEach(function (r) {
-    var key = r.supplier + "|" + r.canon.make + "|" + r.canon.model;
+    /* When a model is picked, the group is keyed by the picked model,
+       not by the row's first model: rows filed under "Coupe DeVille"
+       and rows filed under "Coupe" that both fit a Series 62 land on
+       the one Series 62 card for their supplier. */
+    var key = r.supplier + "|" + r.canon.make + "|" + (selectedModel || r.canon.model);
     if (!byVehicle.has(key)) byVehicle.set(key, []);
     byVehicle.get(key).push(r);
   });
@@ -834,6 +962,10 @@ function buildGroups(rowsIn, query) {
       var firstClusterRow = cluster[0];
       if (!firstClusterRow) return;
       var canon = firstClusterRow.canon;
+      /* The card is labelled by the picked model when one is picked;
+         with no model picked it keeps the first model's name, as
+         before. Book notes still come from the rows' own vehicle. */
+      var displayModel = selectedModel || canon.model;
       /* Vehicle-level Robbins catalog notes are the same for every
          card of the vehicle, so compute them once per cluster. */
       var clusterNotes = bookNotesFor(firstClusterRow.supplier, canon.make, canon.model, clusterYearStart, clusterYearEnd, cluster);
@@ -871,7 +1003,7 @@ function buildGroups(rowsIn, query) {
       }
       groups.push({
         groupKey: key, supplier: first.supplier, yearStart: yearStart, yearEnd: yearEnd,
-        make: canon.make, model: canon.model, optionCount: sorted.length,
+        make: canon.make, model: displayModel, optionCount: sorted.length,
         minPriceCents: prices.length ? Math.min.apply(null, prices) : null,
         maxPriceCents: prices.length ? Math.max.apply(null, prices) : null,
         matchedOptionId: matched ? matched.id : null,
@@ -925,17 +1057,24 @@ function modelsFor(year, make) {
     if (!yearOk(r, year)) return;
     var c = r.canon;
     if (wantedMake && c.make !== wantedMake) return;
-    var key = c.make + "|" + c.model;
-    var cur = map[key];
-    if (cur) {
-      cur.count++;
-      if (r.yearStart != null) cur.yearStart = cur.yearStart == null ? r.yearStart : Math.min(cur.yearStart, r.yearStart);
-      var end = r.yearEnd != null ? r.yearEnd : r.yearStart;
-      if (end != null) cur.yearEnd = cur.yearEnd == null ? end : Math.max(cur.yearEnd, end);
-    } else {
-      map[key] = { make: c.make, model: c.model, yearStart: r.yearStart,
-        yearEnd: r.yearEnd != null ? r.yearEnd : r.yearStart, count: 1 };
-    }
+    /* One option per model in the row's split list (v1.0.5): a row
+       filed under "Coupe DeVille, Eldorado, Series 62" now offers
+       Eldorado and Series 62 as well as Coupe De Ville. A row with an
+       empty split list (a Cabriolet-only row) offers no model. */
+    var models = c.models || [c.model];
+    models.forEach(function (model) {
+      var key = c.make + "|" + model;
+      var cur = map[key];
+      if (cur) {
+        cur.count++;
+        if (r.yearStart != null) cur.yearStart = cur.yearStart == null ? r.yearStart : Math.min(cur.yearStart, r.yearStart);
+        var end = r.yearEnd != null ? r.yearEnd : r.yearStart;
+        if (end != null) cur.yearEnd = cur.yearEnd == null ? end : Math.max(cur.yearEnd, end);
+      } else {
+        map[key] = { make: c.make, model: model, yearStart: r.yearStart,
+          yearEnd: r.yearEnd != null ? r.yearEnd : r.yearStart, count: 1 };
+      }
+    });
   });
   return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
     return a.make.localeCompare(b.make) || a.model.localeCompare(b.model);
@@ -962,7 +1101,7 @@ function runSearch(st) {
   var rows = ROWS.filter(function (r) {
     if (st.year != null && !yearOk(r, st.year)) return false;
     if (st.make && r.canon.make !== st.make) return false;
-    if (st.model && r.canon.model !== st.model) return false;
+    if (st.model && (r.canon.models || [r.canon.model]).indexOf(st.model) === -1) return false;
     if (q) {
       var hit = [r.sku, r.coreNumber, r.model, r.make, r.material, r.materialColor, r.variantLabel]
         .some(function (v) { return v != null && String(v).toLowerCase().indexOf(q) !== -1; });
@@ -970,7 +1109,7 @@ function runSearch(st) {
     }
     return true;
   });
-  var allGroups = buildGroups(rows, st.query.trim() || null);
+  var allGroups = buildGroups(rows, st.query.trim() || null, st.model || null);
   var supplierCounts = SUPPLIERS.map(function (s) {
     return { supplier: s, count: allGroups.filter(function (g) { return g.supplier === s; }).length };
   });
@@ -1797,7 +1936,7 @@ function renderSettings() {
      when an old version.json has no desktop_download field.)
    Every check fails silently when offline; the bundled catalog always
    works with no connection. */
-var APP_VERSION = "1.0.4";
+var APP_VERSION = "1.0.5";
 var UPDATE_VERSION_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/version.json";
 var UPDATE_PRICES_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/price-updates.json";
 var UPDATE_REPO_BASE = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/";

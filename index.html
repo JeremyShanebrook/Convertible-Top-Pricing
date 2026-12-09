@@ -219,7 +219,7 @@ window.CTP = {"dicts":{"make":["Audi","Alfa Romeo","Porsche","Karmann","Volkswag
 <script>
 "use strict";
 /* ============================================================
-   Convertible Top Pricing — iPhone browser version 1.0.4.
+   Convertible Top Pricing — iPhone browser version 1.0.5.
    Same bundled catalog and rules as the phone app: 19,450
    MSRP-only options from Robbins, GAHH, and EZON (Electron
    excluded), Robbins 2026 price-book materials and labor
@@ -286,7 +286,7 @@ var SUPPLIER_META = [
   }
 ];
 
-var APP_VERSION = "1.0.4";
+var APP_VERSION = "1.0.5";
 var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 var money0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
@@ -405,6 +405,36 @@ function polishModelName(make, name) {
   out = out.replace(/[\s\-–—]+$/, "").trim();
   out = out.replace(/\s+Models Only$/i, "").replace(/\s+Models$/i, "");
   if (make === "Mercury") out = out.replace(/^Montery\b/, "Monterey");
+  /* v1.0.5 model-split spellings (Jeremy): Buick official "Gran Sport",
+     uppercase GTO/GTX, "Trans Am", "XL", "LTD", "McLaren"; letter+digit
+     codes uppercased ("s4" -> "S4", "rs4" -> "RS4"); a lowercase first
+     word title-cased ("sunliner" -> "Sunliner"; first word only, so
+     multi-word names such as "Impala and Caprice" are untouched);
+     a trailing standalone roman
+     numeral uppercased ("Golf Vi" -> "Golf VI"). */
+  out = out.replace(/\bgrand sport\b/gi, "Gran Sport");
+  out = out.replace(/\bgto\b/gi, "GTO");
+  out = out.replace(/\bgtx\b/gi, "GTX");
+  out = out.replace(/\btransam\b/i, "Trans Am");
+  out = out.replace(/\btrans\s+am\b/i, "Trans Am");
+  out = out.replace(/\bxkr\b/gi, "XKR");
+  out = out.replace(/\bmclaren\b/i, "McLaren");
+  out = out.replace(/\bamg\b/gi, "AMG");
+  out = out.replace(/\bltd\b/gi, "LTD");
+  out = out.replace(/\bxl\b/gi, "XL");
+  out = out.replace(/\bgts\b/gi, "GTS");
+  out = out.replace(/\bgt\b/gi, "GT");
+  out = out.replace(/\btf\b/gi, "TF");
+  out = out.replace(/\bmg\b/gi, "MG");
+  out = out.replace(/\bxjs\b/gi, "XJS");
+  out = out.replace(/\bxj12\b/gi, "XJ12");
+  out = out.replace(/\bxk8\b/gi, "XK8");
+  out = out.replace(/\b[a-z][a-z]+\d[a-z0-9]*\b/g, function (w) { return w.toUpperCase(); });
+  out = out.replace(/\b[a-z]\d+\b/g, function (w) { return w.toUpperCase(); });
+  out = out.replace(/^[a-z]{2,}/, function (w) { return w.charAt(0).toUpperCase() + w.slice(1); });
+  if (/\s/.test(out)) {
+    out = out.replace(/\b(i|ii|iii|iv|v|vi|vii|viii)$/i, function (w) { return w.toUpperCase(); });
+  }
   var key = out.toLowerCase().replace(/[^a-z0-9]/g, "");
   var scoped = SCOPED_MODEL_KEY_DISPLAY[make + "|" + key];
   if (scoped) return scoped;
@@ -425,9 +455,11 @@ function polishModelName(make, name) {
   var ROMAN_BY_DIGIT = ["I", "II", "III", "IV", "V", "VI"];
   out = out.replace(/\bmk[-\s]?([1-6])\b/gi,
     function (_m, d) { return "Mk " + ROMAN_BY_DIGIT[Number(d) - 1]; });
+  out = out.replace(/\bmk\.(i{1,3}|iv|v|vi|vii)\b/gi,
+    function (_m, roman) { return "Mk " + roman.toUpperCase(); });
   return out;
 }
-function canonicalPair(rawMake, rawModel, yearStart) {
+function canonicalPairSingle(rawMake, rawModel, yearStart) {
   var make = canonicalMake(rawMake);
   var raw = String(rawModel).trim().replace(/\s+/g, " ");
   if (raw === "(model not named in source)") return { make: make, model: raw };
@@ -549,6 +581,126 @@ function canonicalPair(rawMake, rawModel, yearStart) {
     if (word) return { make: make, model: polishModelName(make, word) };
   }
   return { make: make, model: polishModelName(make, first) };
+}
+
+/* ---------- v1.0.5 model split (option layer only) ----------
+   One row can serve several models that share the same top
+   ("Coupe DeVille, Eldorado, Series 62"): the model dropdown shows
+   EACH model separately and picking one associates it with the shared
+   top. No row is duplicated and no catalog data changes — the split
+   only builds canon.models per row. The row keeps its existing single
+   canon (first model) for grouping when no model is selected. */
+var MODEL_SPLIT_DROP_WORDS = ["conversion", "a.k.a.", "hess", "eisenhardt",
+  "kar kraft", "headliner", "unfinished", "finished front", "wireon",
+  "horseshoe", "center deck", "seam", "bezel", "drip", "strap", "note",
+  "cable", "window", "glass", "canvas", "twillfast", "stayfast",
+  "convertible top",
+  "broadcloth", "cabriolet"];
+var MODEL_SPLIT_DROP_EXACT = {
+  "ss": 1, "z28": 1, "600es": 1, "4s": 1, "sc": 1, "turbo": 1,
+  "turbo s": 1, "53 cabrio": 1, "cooper-s cabrio": 1, "4": 1, "and": 1,
+  "85": 1, "7608": 1, "7607": 1, "62": 1, "68": 1, "9": 1, "89": 1,
+  "12": 1, "8": 1, "6r": 1, "8r": 1, "7d": 1, "63": 1, "430": 1,
+  "350": 1, "550": 1, "450": 1, "500": 1, "1967-69": 1, "4dr": 1,
+  "2 door": 1, "4 door": 1, "coupe 4p": 1, "4 seat": 1, "4 seater": 1,
+  "s 4 pass": 1, "short": 1, "long": 1, "thru early 2024 only": 1,
+  "direct fit": 1, "tonneau": 1, "rumble seat": 1,
+  "top and glass are separate units": 1, "roadster": 1, "coupe": 1, "cabrio": 1, "delta": 1,
+  "dynamic": 1, "jetstar": 1, "royale": 1, "brougham": 1, "town": 1,
+  "country": 1, "asc": 1, "holden": 1, "vauxhall": 1, "bitter": 1,
+  "opel": 1, "iv": 1
+};
+var MODEL_SPLIT_COLOR_WORDS = /black|blue|tan|brown|red|white|gr[ae]y|green|beige|cream|saddle|parchment|bordeaux|camel|stone|bisque|buckskin|burgundy|maroon|navy|charcoal|ivory|bone|taupe|alpaca|java|ink|graphite|titan|pebble|kalahari|cherry|sand|olive|yellow|orange|pink|purple|silver|gold/i;
+function splitCanonModels(raw, make, yearStart) {
+  var s = String(raw || "").trim().replace(/\s+/g, " ");
+  s = s.replace(/^common components\s*-\s*/i, "");
+  s = s.replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  if (!s || s === "(model not named in source)") return [];
+  /* Keep "/" inside short codes whole ("F/85" stays one piece; its
+     canonical form is dropped below, so no "85" option appears). */
+  s = s.replace(/\b([A-Za-z])\/(\d)/g, "$1\x01$2");
+  var parts = [];
+  s.split(/\s*,\s*|\s*;\s*|\s+&\s+|\s+and\s+|\s+-\s*/).forEach(function (p) {
+    p = p.replace(/\x01/g, "/").trim();
+    if (!p) return;
+    p.split(/\s*\/\s*/).forEach(function (q) {
+      q = q.trim();
+      if (q) parts.push(q);
+    });
+  });
+  var out = [];
+  parts.forEach(function (seg) {
+    var low = seg.toLowerCase();
+    var drop = false;
+    if (!/[a-z0-9]/i.test(seg)) drop = true;
+    if (!drop) MODEL_SPLIT_DROP_WORDS.forEach(function (w) {
+      if (low.indexOf(w) !== -1) drop = true;
+    });
+    /* A bare colour word ("Tan" from "Black/Tan" splits) is not a model. */
+    if (!drop && /^(black|blue|tan|brown|red|white|gr[ae]y|green|beige|cream|saddle|parchment|bordeaux|camel|stone|bisque|buckskin|burgundy|maroon|navy|charcoal|ivory|bone|taupe|alpaca|java|ink|graphite|titan|pebble|kalahari|cherry|sand|olive|yellow|orange|pink|purple|silver|gold)$/i.test(seg)) drop = true;
+    /* Colour/part-code fragments: "101 Black-Black", "9753FP GM Bright
+       White", "1799SF Tan", "1680A5 Beige 88", "Mini Roadster E: 2821RP
+       Black", anything carrying an "Oe:"/"Lori" colour code. */
+    if (!drop && /^\d/.test(seg) && MODEL_SPLIT_COLOR_WORDS.test(seg)) drop = true;
+    if (!drop && /\b\d{4}[A-Z]{2}\b/.test(seg)) drop = true;
+    if (!drop && /oe:|lori/i.test(seg)) drop = true;
+    /* "Sg" suffix fragments ("280SL Sg") are not models on their own. */
+    if (!drop && /\bSg\b/i.test(seg)) drop = true;
+    /* Year-prefixed fragments ("1982-93 Rabbit", "1962 3000 BJ7") and
+       "early ..." qualifiers are not models on their own. */
+    if (!drop && /^\d{4}[- ]/.test(seg)) drop = true;
+    if (!drop && /^early\s/i.test(seg)) drop = true;
+    if (drop) return;
+    var m = canonicalPairSingle(make, seg, yearStart).model;
+    if (!m || m === "(model not named in source)") return;
+    var mlow = m.toLowerCase();
+    /* MG files its roadsters under a bare letter ("B", "A Roadster") —
+       the letter alone is not an option, but the car is the MGB / MGA,
+       so the split files it there (desktop v1.0.5 does the same). */
+    if (make === "MG") {
+      if (m === "A") m = "MGA";
+      else if (m === "B") m = "MG-B";
+      else if (m === "C") m = "MGC";
+      mlow = m.toLowerCase();
+    }
+    if (MODEL_SPLIT_DROP_EXACT[mlow]) return;
+    if (/^[a-z]$/.test(mlow) || /^\d$/.test(mlow)) return;
+    if (out.indexOf(m) === -1) out.push(m);
+  });
+  return out;
+}
+/* v1.0.5 alignment (desktop stoplist): a first model that is itself a
+   stoplisted fragment is not an option — a Cabriolet/Cabrio-only row,
+   a bare-Coupe row, a Roadster-only row, a 4DR row, a Hess &
+   Eisenhardt row, a Side Tension Cables row, a bare-letter row, or an
+   empty-named row has no model option and is reached with no model
+   picked, exactly as the desktop build. (The split already drops
+   these as segments; the unshift below was re-adding them as first
+   models.) Body-style fragments are matched exactly, so names that
+   merely contain one — "Coupe De Ville", "Cabriolet 90", "Cooper
+   Roadster", "Megane Cabriolet" — stay options, as on desktop. */
+var MODEL_FIRST_DROP_EXACT = {
+  "cabriolet": 1, "cabrio": 1, "coupe": 1, "roadster": 1,
+  "4dr": 1, "2dr": 1, "ss": 1, "z28": 1, "600es": 1,
+  "headliner": 1, "unfinished front": 1, "hess": 1, "eisenhardt": 1
+};
+function firstModelIsDropped(m) {
+  var mlow = String(m || "").trim().toLowerCase();
+  if (!mlow || !/[a-z0-9]/.test(mlow)) return true;
+  if (MODEL_FIRST_DROP_EXACT[mlow]) return true;
+  if (mlow.indexOf("hess") !== -1 || mlow.indexOf("eisenhardt") !== -1) return true;
+  if (mlow.indexOf("side tension cables") !== -1) return true;
+  if (/^[a-z]$/.test(mlow) || /^\d$/.test(mlow)) return true;
+  return false;
+}
+function canonicalPair(rawMake, rawModel, yearStart) {
+  var single = canonicalPairSingle(rawMake, rawModel, yearStart);
+  var models = splitCanonModels(rawModel, single.make, yearStart);
+  /* The row's first model is always an option for its own rows — unless
+     it is a stoplisted fragment (see firstModelIsDropped). */
+  if (models.indexOf(single.model) === -1 && !firstModelIsDropped(single.model)) models.unshift(single.model);
+  single.models = models;
+  return single;
 }
 ROWS.forEach(function (row) { row.canon = canonicalPair(row.make, row.model, row.yearStart); });
 
@@ -881,13 +1033,18 @@ function byOptionOrder(a, b) {
     colorLabelFor(a).localeCompare(colorLabelFor(b)) ||
     (a.sku || "").localeCompare(b.sku || "");
 }
-function buildGroups(rowsIn, query) {
+function buildGroups(rowsIn, query, selectedModel) {
   /* REMOVE every listing with no material listed — at query time,
      so the removal applies catalog-wide, for every vehicle. */
   var usable = rowsIn.filter(hasMaterial);
   var byVehicle = {}, vehicleOrder = [];
   usable.forEach(function (r) {
-    var key = r.supplier + "|" + r.canon.make + "|" + r.canon.model;
+    /* v1.0.5: when a model is selected, the shared top is keyed (and
+       labelled) by the SELECTED model, so rows whose first model is a
+       different name for the same top land on one card. With no model
+       selected, the row's first model is used exactly as before. */
+    var model = selectedModel || r.canon.model;
+    var key = r.supplier + "|" + r.canon.make + "|" + model;
     if (!byVehicle[key]) { byVehicle[key] = []; vehicleOrder.push(key); }
     byVehicle[key].push(r);
   });
@@ -944,7 +1101,7 @@ function buildGroups(rowsIn, query) {
       }
       groups.push({
         groupKey: key, supplier: first.supplier, yearStart: yearStart, yearEnd: yearEnd,
-        make: canon.make, model: canon.model,
+        make: canon.make, model: selectedModel || canon.model,
         optionCount: sorted.length,
         minPriceCents: prices.length ? Math.min.apply(null, prices) : null,
         maxPriceCents: prices.length ? Math.max.apply(null, prices) : null,
@@ -1000,17 +1157,22 @@ function modelsFor(year, make) {
     if (!yearOk(r, year)) return;
     var c = r.canon;
     if (wantedMake && c.make !== wantedMake) return;
-    var key = c.make + "|" + c.model;
-    var cur = map[key];
-    if (cur) {
-      cur.count++;
-      if (r.yearStart != null) cur.yearStart = cur.yearStart == null ? r.yearStart : Math.min(cur.yearStart, r.yearStart);
-      var end = r.yearEnd != null ? r.yearEnd : r.yearStart;
-      if (end != null) cur.yearEnd = cur.yearEnd == null ? end : Math.max(cur.yearEnd, end);
-    } else {
-      map[key] = { make: c.make, model: c.model, yearStart: r.yearStart,
-        yearEnd: r.yearEnd != null ? r.yearEnd : r.yearStart, count: 1 };
-    }
+    /* v1.0.5: a row lists under EVERY model in its raw string, not
+       just its first model (canon.models). */
+    var models = c.models || [c.model];
+    models.forEach(function (m) {
+      var key = c.make + "|" + m;
+      var cur = map[key];
+      if (cur) {
+        cur.count++;
+        if (r.yearStart != null) cur.yearStart = cur.yearStart == null ? r.yearStart : Math.min(cur.yearStart, r.yearStart);
+        var end = r.yearEnd != null ? r.yearEnd : r.yearStart;
+        if (end != null) cur.yearEnd = cur.yearEnd == null ? end : Math.max(cur.yearEnd, end);
+      } else {
+        map[key] = { make: c.make, model: m, yearStart: r.yearStart,
+          yearEnd: r.yearEnd != null ? r.yearEnd : r.yearStart, count: 1 };
+      }
+    });
   });
   return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
     return a.make.localeCompare(b.make) || a.model.localeCompare(b.model);
@@ -1037,7 +1199,7 @@ function runSearch(st) {
   var rows = ROWS.filter(function (r) {
     if (st.year != null && !yearOk(r, st.year)) return false;
     if (st.make && r.canon.make !== st.make) return false;
-    if (st.model && r.canon.model !== st.model) return false;
+    if (st.model && (r.canon.models || [r.canon.model]).indexOf(st.model) === -1) return false;
     if (q) {
       var hit = [r.sku, r.coreNumber, r.model, r.make, r.material, r.materialColor, r.variantLabel]
         .some(function (v) { return v != null && String(v).toLowerCase().indexOf(q) !== -1; });
@@ -1045,7 +1207,7 @@ function runSearch(st) {
     }
     return true;
   });
-  var allGroups = buildGroups(rows, st.query.trim() || null);
+  var allGroups = buildGroups(rows, st.query.trim() || null, st.model || null);
   var supplierCounts = SUPPLIERS.map(function (s) {
     return { supplier: s, count: allGroups.filter(function (g) { return g.supplier === s; }).length };
   });
