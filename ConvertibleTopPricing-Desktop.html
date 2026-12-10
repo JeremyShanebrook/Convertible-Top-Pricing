@@ -592,6 +592,14 @@ function segmentPolish(name) {
   out = out.replace(/\bsunliner\b/i, "Sunliner");
   return out;
 }
+/* v1.0.6 carve-outs (Jeremy, Dec 10): "Cabriolet" IS a model name for
+   Audi (1992-98, 32 rows) and "Cabrio" IS a model name for Volkswagen
+   (42 rows) — the trims-out rule does not apply to them. Checked
+   against the row's FIRST model (canonical make + model). */
+function firstModelCarveOut(first) {
+  return (first.make === "Audi" && first.model === "Cabriolet") ||
+         (first.make === "Volkswagen" && first.model === "Cabrio");
+}
 function canonicalModelList(rawMake, rawModel, yearStart, first) {
   var seen = {};
   var list = [];
@@ -613,8 +621,12 @@ function canonicalModelList(rawMake, rawModel, yearStart, first) {
   });
   /* A row whose every segment is junk still keeps its first model
      (unless that is junk too — a Cabriolet-only row has no model
-     option, and is reached with no model picked). */
-  if (list.length === 0 && !dropModelName(first.model)) list.push(first.model);
+     option, and is reached with no model picked). v1.0.6: the two
+     carve-outs are the exception — this fallback fires ONLY when the
+     list is empty, so a combined string ("Cabrio/Golf III") already
+     has Golf III as its option and gains nothing; each carve-out
+     resolves to exactly its own rows (Audi Cabriolet 32, VW Cabrio 42). */
+  if (list.length === 0 && (firstModelCarveOut(first) || !dropModelName(first.model))) list.push(first.model);
   return list;
 }
 ROWS.forEach(function (row) {
@@ -1149,7 +1161,8 @@ function callButtonHtml(supplier, stopProp) {
 }
 /* Main Call button plus, for Robbins, the "Expert line" second number
    (robbinsautotop.com's "Call an expert" line). Used in the detail view
-   and the Suppliers tab; listing cards get the main button only. */
+   and the Suppliers tab. v1.0.6: listing cards no longer carry a Call
+   button (Jeremy, Dec 10) — detail view and Suppliers tab only. */
 function callButtonsHtml(supplier) {
   var m = supplierMeta(supplier);
   var h = callButtonHtml(supplier, false);
@@ -1185,6 +1198,8 @@ var detail = null; /* {picks, priority, winForId, winChecked, winId} */
 var DET = null;    /* detail render context for event handlers */
 var LAST_GROUPS = {};
 var lookupScroll = 0;
+var detailHistoryPushed = false; /* true while a detail pushState entry is on the stack */
+var dbackSteppingBack = false; /* the in-app Back button is stepping back: its popstate must not re-open a stacked detail */
 function currentRate() { return state.rateCents != null ? state.rateCents / 100 : null; }
 function yearNum() { return state.year ? Number(state.year) : null; }
 
@@ -1210,6 +1225,43 @@ function render() {
   else if (state.view === "settings") renderSettings();
   else renderLookup();
 }
+/* ---------- browser history for detail navigation (v1.0.6) ----------
+   Opening a detail pushes a history entry so the mouse back/forward
+   buttons (and the browser Back button) navigate in the app. popstate
+   restores the lookup view, or re-opens the detail on a forward
+   navigation; the search state (year/make/model/query/page/supplier)
+   lives in `state` and is untouched by openDetail, so the results
+   come back exactly as left. Guarded: no History API, no-op; no
+   reload on popstate, ever. */
+function pushDetailHistory(g, noPush) {
+  detailHistoryPushed = false;
+  if (noPush) { detailHistoryPushed = true; return; } /* forward restore: entry already on the stack */
+  try {
+    if (window.history && window.history.pushState) {
+      window.history.pushState({ view: "detail", groupKey: g.groupKey }, "", window.location.href);
+      detailHistoryPushed = true;
+    }
+  } catch (e) { detailHistoryPushed = false; }
+}
+function restoreLookupFromHistory() {
+  state.view = "lookup";
+  render();
+  window.scrollTo(0, lookupScroll);
+}
+window.addEventListener("popstate", function (e) {
+  var st = e && e.state;
+  /* A popstate caused by the in-app Back button stepping back must not
+     re-open a stacked detail entry (see the d-back handler below). */
+  if (dbackSteppingBack) { dbackSteppingBack = false; }
+  else if (st && st.view === "detail" && state.view !== "detail") {
+    var g = LAST_GROUPS[st.groupKey];
+    if (g) { openDetail(g, true); return; }
+  }
+  if (state.view === "detail") {
+    detailHistoryPushed = false;
+    restoreLookupFromHistory();
+  }
+});
 
 /* ---------- lookup view ---------- */
 function renderLookup() {
@@ -1303,7 +1355,6 @@ function groupCardHtml(g) {
   h += '<button class="open" data-open="' + esc(g.groupKey) + '" aria-label="View ' + esc(g.supplier) +
     " options for " + esc(g.make) + " " + esc(g.model) +
     '">View options →</button>';
-  h += callButtonHtml(g.supplier, true);
   h += "</article>";
   return h;
 }
@@ -1589,7 +1640,7 @@ function matchingRows(rows, sel, styleMixed) {
   return exact.length > 0 ? exact : compatible;
 }
 
-function openDetail(g) {
+function openDetail(g, noPush) {
   lookupScroll = window.scrollY || 0;
   state.group = g;
   var rows = g.rows;
@@ -1609,6 +1660,7 @@ function openDetail(g) {
   }
   detail = { picks: initialPicks, priority: null, winForId: -1, winChecked: false, winId: null };
   state.view = "detail";
+  pushDetailHistory(g, noPush);
   render();
   window.scrollTo(0, 0);
 }
@@ -1795,9 +1847,16 @@ function renderDetail() {
   appEl.innerHTML = h;
 
   document.getElementById("d-back").addEventListener("click", function () {
-    state.view = "lookup";
-    render();
-    window.scrollTo(0, lookupScroll);
+    /* Restore the lookup view at once, then step back in history so
+       the pushed detail entry leaves the stack. The flag keeps that
+       step's popstate from re-opening a stacked detail entry (when
+       more than one detail was pushed in a row). */
+    restoreLookupFromHistory();
+    if (detailHistoryPushed) {
+      detailHistoryPushed = false;
+      dbackSteppingBack = true;
+      try { if (window.history && window.history.back) window.history.back(); } catch (e) { dbackSteppingBack = false; }
+    }
   });
   STACK.forEach(function (dim) {
     var sel = document.getElementById("dim-" + dim);
@@ -1936,7 +1995,7 @@ function renderSettings() {
      when an old version.json has no desktop_download field.)
    Every check fails silently when offline; the bundled catalog always
    works with no connection. */
-var APP_VERSION = "1.0.5";
+var APP_VERSION = "1.0.6";
 var UPDATE_VERSION_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/version.json";
 var UPDATE_PRICES_URL = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/price-updates.json";
 var UPDATE_REPO_BASE = "https://raw.githubusercontent.com/JeremyShanebrook/Convertible-Top-Pricing/main/";
