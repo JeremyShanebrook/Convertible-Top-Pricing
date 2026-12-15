@@ -7,8 +7,8 @@ side owns app updates through GitHub.
 
 - Package: `com.jeremyshanebrook.convertibletoppricing`
 - App label: Convertible Top Pricing
-- Version: 1.0.7 (versionCode 8)
-- Catalog: 19,450 rows (Robbins 10,648 / GAHH 1,886 / EZON 6,916), MSRP +
+- Version: 1.0.8 (versionCode 9)
+- Catalog: 19,074 rows (Robbins 10,272 / GAHH 1,886 / EZON 6,916), MSRP +
   labor (hours × Settings rate), bundled in the page — works fully offline.
   One card per supplier per vehicle; cascading dropdowns — the part-type
   dropdown lists the actual parts available for the vehicle (Top + window /
@@ -33,7 +33,7 @@ Use the installed Gradle binary, not `./gradlew`. Output:
 release filename — a new filename per rebuild, including the versionCode:
 
 ```
-ConvertibleTopPricing-v1.0.7-code8.apk
+ConvertibleTopPricing-v1.0.8-code9.apk
 ```
 
 Reusing a filename makes Android stop recognizing the download as
@@ -57,10 +57,10 @@ key: future versions would no longer install over this one.
 
 ```json
 {
-  "version": "1.0.7",
+  "version": "1.0.8",
   "app_changed": true,
   "desktop_download": "ConvertibleTopPricing-Desktop.html",
-  "android_apk": "https://github.com/JeremyShanebrook/Convertible-Top-Pricing/releases/download/v1.0.7/ConvertibleTopPricing-v1.0.7-code8.apk",
+  "android_apk": "https://github.com/JeremyShanebrook/Convertible-Top-Pricing/releases/download/v1.0.8/ConvertibleTopPricing-v1.0.8-code9.apk",
   "release_notes": "..."
 }
 ```
