@@ -41,7 +41,7 @@ works offline once loaded. The labor rate is stored on the device
 - `index.html` — the built app (single file, catalog inlined). This is what
   GitHub Pages serves.
 - `data/robbins.json`, `data/gahh.json`, `data/ezon.json` — the source
-  catalog, 18,900 rows (Robbins 10,276 / GAHH 1,886 / EZON 6,738).
+  catalog, 18,956 rows (Robbins 10,332 / GAHH 1,886 / EZON 6,738).
 - `scripts/` — the build and reconcile scripts that produced the catalog
   from the supplier sites and the Robbins 2026 price book, plus the
   style-label pass (`apply_style_labels.py`).
