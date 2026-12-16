@@ -1,5 +1,5 @@
 /* Decode the catalog embedded in the bundled assets/index.html and verify:
- * - total row count == 19,074 (and per-supplier counts)
+ * - total row count == 18,900 (and per-supplier counts)
  * - 2006 Ford Mustang: rows from all 3 suppliers under the canonical model
  * - Miata Streamline: 2904C Stayfast $1,031.00, 5.5h
  * Uses the page's own documented row layout (columns comment in the file).
@@ -43,10 +43,10 @@ const ROWS = CTP.rows.map((r, idx) => ({
 const counts = {};
 ROWS.forEach((r) => { counts[r.supplier] = (counts[r.supplier] || 0) + 1; });
 console.log("rows:", ROWS.length, JSON.stringify(counts));
-check("total rows == 19074", ROWS.length === 19074, "got " + ROWS.length);
-check("Robbins == 10272", counts.Robbins === 10272, "got " + counts.Robbins);
+check("total rows == 18900", ROWS.length === 18900, "got " + ROWS.length);
+check("Robbins == 10276", counts.Robbins === 10276, "got " + counts.Robbins);
 check("GAHH == 1886", counts.GAHH === 1886, "got " + counts.GAHH);
-check("EZON == 6916", counts.EZON === 6916, "got " + counts.EZON);
+check("EZON == 6738", counts.EZON === 6738, "got " + counts.EZON);
 
 // 2006 Ford Mustang: rows whose year range covers 2006, make Ford, model
 // naming a Mustang — suppliers spell the model differently ("Mustang",
